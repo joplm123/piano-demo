@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>互動引導鋼琴 V16 (定位高亮長駐版)</title>
+    <style>
+        :root {
+            /* 15 個白鍵 (F4 到 F6) */
+            --white-keys-count: 15;
+            --top-bar-height: 60px;
+            --screen-height: 50px;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh; 
+            overflow: hidden;
+            background-color: #1a1a1a;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        #rotate-msg {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: #222;
+            color: white;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem;
+            z-index: 9999;
+        }
+
+        @media screen and (orientation: portrait) {
+            #rotate-msg { display: flex; }
+            #app { display: none !important; }
+        }
+
+        #app {
+            display: flex;
+            flex-direction: column;
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+        }
+
+        /* 頂部總區域 */
+        #top-area {
+            height: calc(var(--top-bar-height) + var(--screen-height));
+            width: 100%;
+            display: flex;
+            flex-direction: row;
+            background: #333;
+            box-sizing: border-box;
+            flex-shrink: 0;
+        }
+
+        /* 左側防呆專區 */
+        #left-panel {
+            display: flex;
+            align-items: stretch;
+            gap: 8px;
+            padding: 8px 12px 8px 10px;
+            background: #262626;
+            border-right: 3px solid #444;
+            border-bottom: 2px solid #222;
+            box-sizing: border-box;
+            flex-shrink: 0;
+        }
+
+        #left-panel button {
+            height: 100%;
+            min-width: 86px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-size: 1rem;
+            line-height: 1.3;
+            padding: 6px 12px;
+        }
+
+        /* 右側區域 */
+        #right-panel {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        /* 右上控制列 */
+        #controls {
+            height: var(--top-bar-height);
+            background: #333;
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 8px;
+            padding: 0 12px;
+            box-sizing: border-box;
+            overflow-x: auto;
+            white-space: nowrap;
+            scrollbar-width: none;
+            touch-action: pan-x;
+        }
+        #controls::-webkit-scrollbar { display: none; }
+
+        button, select {
+            padding: 8px 12px;
+            font-size: 0.95rem;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            outline: none;
+            flex-shrink: 0;
+        }
+
+        button { background: #4CAF50; color: white; font-weight: bold; }
+        button:active { filter: brightness(0.9); }
+        button:disabled { background: #555; color: #888; cursor: not-allowed; }
+        
+        #recordBtn.recording {
+            background: #e74c3c;
+            animation: pulse 1.5s infinite;
+        }
+
+        #backspaceBtn { background: #f39c12; }
+        #playBtn.playing { background: #e67e22; }
+        
+        #mergeBtn { background: #9b59b6; }
+        #mergeBtn.merged { background: #8e44ad; }
+
+        #pitchDownBtn, #pitchUpBtn { background: #3498db; }
+        
+        #showNumBtn { background: #16a085; }
+        #showNumBtn.active { background: #1abc9c; box-shadow: 0 0 6px rgba(26, 188, 156, 0.8); }
+
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.6; }
+            100% { opacity: 1; }
+        }
+
+        select { background: white; color: black; min-width: 120px; }
+
+        /* 右下簡譜顯示螢幕 */
+        #screen-bar {
+            height: var(--screen-height);
+            background: #000;
+            border-top: 2px solid #222;
+            border-bottom: 2px solid #222;
+            border-left: 8px solid #333;
+            box-shadow: inset 0 0 10px rgba(0,255,0,0.1);
+            display: flex;
+            align-items: center;
+            padding: 0 15px;
+            box-sizing: border-box;
+            overflow-x: auto;
+            white-space: nowrap;
+            scrollbar-width: none;
+            touch-action: pan-x;
+            cursor: text;
+        }
+        #screen-bar::-webkit-scrollbar { display: none; }
+
+        #note-display {
+            display: inline-flex;
+            align-items: center;
+            min-height: 100%;
+        }
+
+        .note-item {
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 1.6rem;
+            color: #0f0;
+            text-shadow: 0 0 5px #0f0;
+            padding: 0 6px;
+            line-height: 1.4;
+            display: inline-block;
+            cursor: text;
+            transition: color 0.08s ease, text-shadow 0.08s ease;
+        }
+
+        /* 當前指引（或中途停止／繼續編輯保留定位）的亮水藍色字體 */
+        .note-item.active-guide {
+            color: #00e5ff;
+            text-shadow: 0 0 8px #00e5ff, 0 0 14px rgba(0, 229, 255, 0.8);
+            font-weight: bold;
+        }
+
+        /* 閃爍直線游標 */
+        .cursor-line {
+            display: inline-block;
+            width: 3px;
+            height: 1.8rem;
+            background-color: #0f0;
+            box-shadow: 0 0 6px #0f0;
+            animation: blink 1s step-end infinite;
+            vertical-align: middle;
+            margin: 0 1px;
+            flex-shrink: 0;
+            pointer-events: none;
+        }
+
+        @keyframes blink {
+            50% { opacity: 0; }
+        }
+
+        /* 鋼琴本體 */
+        #piano {
+            flex: 1;
+            width: 100%;
+            position: relative;
+            background: #000;
+            height: calc(100vh - var(--top-bar-height) - var(--screen-height));
+            height: calc(100dvh - var(--top-bar-height) - var(--screen-height));
+        }
+
+        .key {
+            position: absolute;
+            top: 0;
+            border: 1px solid #000;
+            border-top: none;
+            box-sizing: border-box;
+            cursor: pointer;
+        }
+
+        .key.white {
+            height: 100%;
+            width: calc(100% / var(--white-keys-count));
+            background: #fff;
+            border-radius: 0 0 6px 6px;
+            z-index: 1;
+        }
+        .key.white.active { background: #e0e0e0; }
+
+        .key.black {
+            height: 50%;
+            width: calc(100% / (var(--white-keys-count) * 1.6));
+            background: #fff; 
+            border-radius: 0 0 4px 4px;
+            z-index: 2;
+            box-shadow: inset -1px -1px 2px rgba(0,0,0,0.1), 2px 2px 5px rgba(0,0,0,0.4); 
+        }
+        .key.black.active { background: #e0e0e0; } 
+
+        /* 發光圖層在底層 (z-index: 1) */
+        .light {
+            position: absolute;
+            bottom: 0; left: 0; right: 0; top: 0;
+            border-radius: inherit;
+            pointer-events: none;
+            transition: background-color 0.1s ease;
+            z-index: 1;
+        }
+
+        /* 琴鍵簡譜數字圖層在發光層之上 (z-index: 2) */
+        .key-label {
+            display: none;
+            position: absolute;
+            left: 0;
+            right: 0;
+            text-align: center;
+            color: #000;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-weight: 800;
+            line-height: 1;
+            pointer-events: none;
+            z-index: 2;
+        }
+
+        #piano.show-numbers .key-label {
+            display: block;
+        }
+
+        .key.white .key-label {
+            bottom: 18px;
+            font-size: clamp(0.95rem, 2.2vw, 1.35rem);
+        }
+
+        .key.black .key-label {
+            bottom: 12px;
+            font-size: clamp(0.75rem, 1.7vw, 1.05rem);
+            letter-spacing: -0.5px;
+        }
+
+        /* 獨立 CSS 圓點繪製高低音點 */
+        .key-label.dot-high::before,
+        .key-label.dot-low::after {
+            content: '';
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 5px;
+            height: 5px;
+            background-color: #000;
+            border-radius: 50%;
+        }
+
+        .key-label.dot-high::before {
+            top: -8px;
+        }
+
+        .key-label.dot-low::after {
+            bottom: -8px;
+        }
+
+        .key.black .key-label.dot-high::before,
+        .key.black .key-label.dot-low::after {
+            width: 4px;
+            height: 4px;
+            left: 60%;
+        }
+
+        .key.black .key-label.dot-high::before {
+            top: -6px;
+        }
+
+        .key.black .key-label.dot-low::after {
+            bottom: -6px;
+        }
+
+        /* 「新的 / 繼續」選擇彈窗 */
+        #mode-modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.65);
+            z-index: 5000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #mode-modal.show {
+            display: flex;
+        }
+
+        .modal-box {
+            background: #2c2c2c;
+            border: 1px solid #444;
+            border-radius: 12px;
+            padding: 20px 24px;
+            text-align: center;
+            color: #fff;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+            min-width: 260px;
+        }
+
+        .modal-title {
+            font-size: 1.15rem;
+            margin-bottom: 18px;
+            font-weight: bold;
+        }
+
+        .modal-actions {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+        }
+
+        .modal-actions button {
+            padding: 10px 20px;
+            font-size: 1.05rem;
+            flex: 1;
+        }
+
+        #newRecBtn { background: #e74c3c; }
+        #contRecBtn { background: #3498db; }
+        #cancelRecBtn { background: #666; flex: 0.6; }
+    </style>
+</head>
+<body>
+
+    <div id="rotate-msg">📱 請將設備轉為橫向以使用鋼琴</div>
+
+    <!-- 錄製模式選擇視窗 -->
+    <div id="mode-modal">
+        <div class="modal-box">
+            <div class="modal-title">請選擇錄製方式</div>
+            <div class="modal-actions">
+                <button id="newRecBtn">🆕 新的</button>
+                <button id="contRecBtn">✏️ 繼續</button>
+                <button id="cancelRecBtn">取消</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="app">
+        <div id="top-area">
+            <!-- 左側防呆大按鍵區 -->
+            <div id="left-panel">
+                <button id="recordBtn">🔴 錄製</button>
+                <button id="backspaceBtn" disabled>⬅️ 退回</button>
+            </div>
+
+            <!-- 右側控制列與簡譜顯示區 -->
+            <div id="right-panel">
+                <div id="controls">
+                    <select id="recordList">
+                        <option value="" disabled selected>無紀錄</option>
+                    </select>
+                    <button id="playBtn" disabled>▶️ 播放指引</button>
+                    <button id="mergeBtn" disabled>合併同音</button>
+                    <button id="pitchDownBtn" disabled>⬇️ 降半音</button>
+                    <button id="pitchUpBtn" disabled>⬆️ 升半音</button>
+                    <button id="showNumBtn">🔢 顯示數字</button>
+                </div>
+                
+                <div id="screen-bar">
+                    <div id="note-display"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="piano"></div>
+    </div>
+
+    <script>
+        let audioCtx;
+        const masterGain = 0.3;
+        const activeOscillators = {};
+        const pressedKeys = new Set();
+        
+        let isRecording = false;
+        let currentRecording = [];
+        let cursorPos = 0; 
+        let hasPlacedCursor = false; 
+        let editingIndex = -1; 
+        let savedSequences = []; 
+
+        let isGuidedPlay = false;
+        let activeSequence = [];
+        let guideIndex = 0;
+        let highlightedNoteIdx = -1; // 當前亮水藍色的音符索引（僅在彈完或切歌時清除）
+        let showNumbers = false;
+
+        const pianoContainer = document.getElementById('piano');
+        const recordBtn = document.getElementById('recordBtn');
+        const backspaceBtn = document.getElementById('backspaceBtn');
+        const playBtn = document.getElementById('playBtn');
+        const mergeBtn = document.getElementById('mergeBtn');
+        const pitchDownBtn = document.getElementById('pitchDownBtn');
+        const pitchUpBtn = document.getElementById('pitchUpBtn');
+        const showNumBtn = document.getElementById('showNumBtn');
+        const recordList = document.getElementById('recordList');
+        const noteDisplay = document.getElementById('note-display');
+        const screenBar = document.getElementById('screen-bar');
+
+        const modeModal = document.getElementById('mode-modal');
+        const newRecBtn = document.getElementById('newRecBtn');
+        const contRecBtn = document.getElementById('contRecBtn');
+        const cancelRecBtn = document.getElementById('cancelRecBtn');
+
+        function getNotation(midiNote) {
+            const jianpu = ["1", "#1", "2", "#2", "3", "4", "#4", "5", "#5", "6", "#6", "7"];
+            const noteIndex = (midiNote % 12 + 12) % 12; 
+            const octave = Math.floor(midiNote / 12) - 1;
+            
+            let notation = jianpu[noteIndex];
+
+            if (octave === 4) {
+                notation += "\u0323"; 
+            } else if (octave === 6) {
+                notation += "\u0307"; 
+            } else if (octave > 6) {
+                notation += "\u0308"; 
+            }
+            
+            return notation;
+        }
+
+        function getDisplayNotes(index) {
+            const seqObj = savedSequences[index];
+            if (!seqObj) return [];
+            
+            if (seqObj.isMerged) {
+                return seqObj.notes.filter((note, idx, arr) => idx === 0 || note !== arr[idx - 1]);
+            }
+            return seqObj.notes;
+        }
+
+        function buildKeyboard() {
+            pianoContainer.innerHTML = '';
+            let whiteIndex = 0;
+            const jianpuBase = ["1", "#1", "2", "#2", "3", "4", "#4", "5", "#5", "6", "#6", "7"];
+            
+            for (let midiNote = 65; midiNote <= 89; midiNote++) {
+                const noteInOctave = midiNote % 12;
+                const octave = Math.floor(midiNote / 12) - 1;
+                const isBlack = [1, 3, 6, 8, 10].includes(noteInOctave);
+
+                const keyDiv = document.createElement('div');
+                keyDiv.classList.add('key');
+                keyDiv.dataset.note = midiNote;
+
+                const lightDiv = document.createElement('div');
+                lightDiv.classList.add('light');
+                keyDiv.appendChild(lightDiv);
+
+                const labelSpan = document.createElement('span');
+                labelSpan.classList.add('key-label');
+                labelSpan.textContent = jianpuBase[noteInOctave];
+
+                if (octave === 4) {
+                    labelSpan.classList.add('dot-low');
+                } else if (octave >= 6) {
+                    labelSpan.classList.add('dot-high');
+                }
+
+                keyDiv.appendChild(labelSpan);
+
+                if (!isBlack) {
+                    keyDiv.classList.add('white');
+                    keyDiv.style.left = `calc(${whiteIndex} * (100% / var(--white-keys-count)))`;
+                    whiteIndex++;
+                } else {
+                    keyDiv.classList.add('black');
+                    keyDiv.style.left = `calc(${whiteIndex} * (100% / var(--white-keys-count)) - (100% / (var(--white-keys-count) * 1.6 * 2)))`;
+                }
+                pianoContainer.appendChild(keyDiv);
+            }
+        }
+        buildKeyboard();
+
+        function renderScreen(notesArray, showCursor = false, highlightIdx = -1) {
+            noteDisplay.innerHTML = '';
+
+            for (let i = 0; i <= notesArray.length; i++) {
+                if (showCursor && i === cursorPos) {
+                    const cursorEl = document.createElement('span');
+                    cursorEl.className = 'cursor-line';
+                    noteDisplay.appendChild(cursorEl);
+                }
+                if (i < notesArray.length) {
+                    const span = document.createElement('span');
+                    span.className = 'note-item';
+                    if (i === highlightIdx) {
+                        span.classList.add('active-guide');
+                    }
+                    span.dataset.index = i;
+                    span.textContent = getNotation(notesArray[i]);
+                    noteDisplay.appendChild(span);
+                }
+            }
+
+            if (isRecording) {
+                backspaceBtn.disabled = cursorPos === 0;
+                const activeCursor = noteDisplay.querySelector('.cursor-line');
+                if (activeCursor) {
+                    activeCursor.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                }
+            } else {
+                backspaceBtn.disabled = true;
+            }
+        }
+
+        function updateScreen() {
+            renderScreen(currentRecording, isRecording, highlightedNoteIdx);
+        }
+
+        function ensureGuideVisibility(targetIdx) {
+            const items = noteDisplay.querySelectorAll('.note-item');
+            if (items.length === 0 || targetIdx < 0 || targetIdx >= items.length) return;
+
+            const currentEl = items[targetIdx];
+            const lookaheadIdx = Math.min(items.length - 1, targetIdx + 6);
+            const lookaheadEl = items[lookaheadIdx];
+
+            const containerWidth = screenBar.clientWidth;
+            const currentScroll = screenBar.scrollLeft;
+
+            const lookaheadRight = lookaheadEl.offsetLeft + lookaheadEl.offsetWidth + 15;
+            if (lookaheadRight > currentScroll + containerWidth) {
+                screenBar.scrollLeft = lookaheadRight - containerWidth;
+            }
+
+            const currentLeft = currentEl.offsetLeft - 15;
+            if (currentLeft < screenBar.scrollLeft) {
+                screenBar.scrollLeft = Math.max(0, currentLeft);
+            }
+        }
+
+        function handleScreenCursorSelect(clientX) {
+            if (isGuidedPlay) return;
+
+            let targetNotes = [];
+            if (isRecording) {
+                targetNotes = currentRecording;
+            } else if (savedSequences.length > 0 && recordList.value !== "") {
+                targetNotes = getDisplayNotes(recordList.value);
+            } else {
+                return;
+            }
+
+            const items = noteDisplay.querySelectorAll('.note-item');
+            let newPos = targetNotes.length;
+
+            for (let i = 0; i < items.length; i++) {
+                const rect = items[i].getBoundingClientRect();
+                const midX = rect.left + rect.width / 2;
+                if (clientX < midX) {
+                    newPos = i;
+                    break;
+                }
+            }
+
+            cursorPos = newPos;
+
+            if (isRecording) {
+                updateScreen();
+            } else {
+                hasPlacedCursor = true;
+                renderScreen(targetNotes, true, highlightedNoteIdx);
+            }
+        }
+
+        screenBar.addEventListener('click', e => {
+            handleScreenCursorSelect(e.clientX);
+        });
+
+        showNumBtn.addEventListener('click', () => {
+            showNumbers = !showNumbers;
+            pianoContainer.classList.toggle('show-numbers', showNumbers);
+            showNumBtn.classList.toggle('active', showNumbers);
+            showNumBtn.textContent = showNumbers ? '🙈 隱藏數字' : '🔢 顯示數字';
+        });
+
+        function initAudio() {
+            if (audioCtx) return;
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            audioCtx = new AudioContext();
+        }
+
+        function playTone(midiNote) {
+            if (!audioCtx) initAudio();
+            if (activeOscillators[midiNote]) return;
+
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            
+            osc.frequency.value = 440 * Math.pow(2, (midiNote - 69) / 12);
+            osc.type = 'triangle';
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(masterGain, audioCtx.currentTime + 0.02);
+
+            osc.start();
+            activeOscillators[midiNote] = { osc, gain };
+
+            const keyEl = document.querySelector(`.key[data-note="${midiNote}"]`);
+            if (keyEl) keyEl.classList.add('active');
+
+            if (isRecording) {
+                // 若在 highlightedNoteIdx 之前插入音符，高亮索引往後推移，維持同一顆音符亮著
+                if (highlightedNoteIdx >= 0 && cursorPos <= highlightedNoteIdx) {
+                    highlightedNoteIdx++;
+                }
+                currentRecording.splice(cursorPos, 0, midiNote);
+                cursorPos++;
+                updateScreen();
+            }
+
+            if (isGuidedPlay && activeSequence.length > 0) {
+                if (midiNote === activeSequence[guideIndex]) {
+                    guideIndex++;
+                    if (guideIndex >= activeSequence.length) {
+                        // 整首彈完：清除水藍色高亮
+                        stopPlayback(true);
+                    } else {
+                        highlightedNoteIdx = guideIndex;
+                        renderScreen(activeSequence, false, highlightedNoteIdx);
+                        ensureGuideVisibility(highlightedNoteIdx);
+                        updateGuideLights();
+                    }
+                }
+            }
+        }
+
+        function stopTone(midiNote) {
+            if (!activeOscillators[midiNote]) return;
+
+            const { osc, gain } = activeOscillators[midiNote];
+            gain.gain.setValueAtTime(gain.gain.value, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+            osc.stop(audioCtx.currentTime + 0.1);
+
+            delete activeOscillators[midiNote];
+
+            const keyEl = document.querySelector(`.key[data-note="${midiNote}"]`);
+            if (keyEl) keyEl.classList.remove('active');
+        }
+
+        let isMouseDown = false;
+        
+        function updatePressedKeys(activeNotesThisFrame) {
+            activeNotesThisFrame.forEach(note => {
+                if (!pressedKeys.has(note)) {
+                    pressedKeys.add(note);
+                    playTone(note);
+                }
+            });
+            pressedKeys.forEach(note => {
+                if (!activeNotesThisFrame.has(note)) {
+                    pressedKeys.delete(note);
+                    stopTone(note);
+                }
+            });
+        }
+
+        function handleInput(e, isTouch) {
+            if (modeModal.classList.contains('show')) return;
+            if (isTouch && e.target.closest('#piano')) e.preventDefault();
+            if (!audioCtx) initAudio();
+
+            const activeNotesThisFrame = new Set();
+
+            if (isTouch) {
+                for (let i = 0; i < e.touches.length; i++) {
+                    const t = e.touches[i];
+                    const el = document.elementFromPoint(t.clientX, t.clientY);
+                    const keyEl = el ? el.closest('.key') : null;
+                    if (keyEl && keyEl.dataset.note) {
+                        activeNotesThisFrame.add(parseInt(keyEl.dataset.note));
+                    }
+                }
+            } else if (isMouseDown) {
+                const el = document.elementFromPoint(e.clientX, e.clientY);
+                const keyEl = el ? el.closest('.key') : null;
+                if (keyEl && keyEl.dataset.note) {
+                    activeNotesThisFrame.add(parseInt(keyEl.dataset.note));
+                }
+            }
+            updatePressedKeys(activeNotesThisFrame);
+        }
+
+        document.addEventListener('touchstart', e => handleInput(e, true), {passive: false});
+        document.addEventListener('touchmove', e => handleInput(e, true), {passive: false});
+        document.addEventListener('touchend', e => handleInput(e, true), {passive: false});
+        document.addEventListener('touchcancel', e => handleInput(e, true), {passive: false});
+
+        document.addEventListener('mousedown', e => { isMouseDown = true; handleInput(e, false); });
+        document.addEventListener('mousemove', e => { if (isMouseDown) handleInput(e, false); });
+        document.addEventListener('mouseup', e => { isMouseDown = false; handleInput(e, false); });
+
+        function beginRecordingSession(isContinue) {
+            // 開始錄製時停止指引燈，但不清除 highlightedNoteIdx（保留水藍定位高亮）
+            stopPlayback(false);
+            isRecording = true;
+
+            if (isContinue && recordList.value !== "" && savedSequences[recordList.value]) {
+                editingIndex = parseInt(recordList.value);
+                const notes = getDisplayNotes(editingIndex);
+                currentRecording = [...notes];
+                if (!hasPlacedCursor || cursorPos > currentRecording.length) {
+                    cursorPos = currentRecording.length;
+                }
+                if (highlightedNoteIdx >= currentRecording.length) {
+                    highlightedNoteIdx = currentRecording.length - 1;
+                }
+            } else {
+                editingIndex = -1;
+                currentRecording = [];
+                cursorPos = 0;
+                highlightedNoteIdx = -1;
+            }
+
+            hasPlacedCursor = false;
+            
+            recordBtn.textContent = '⏹️ 停止錄製';
+            recordBtn.classList.add('recording');
+            recordList.disabled = true;
+            enableEditButtons(false);
+            updateScreen();
+            if (highlightedNoteIdx >= 0) {
+                ensureGuideVisibility(highlightedNoteIdx);
+            }
+        }
+
+        function finishRecordingSession() {
+            isRecording = false;
+            recordBtn.textContent = '🔴 錄製';
+            recordBtn.classList.remove('recording');
+            backspaceBtn.disabled = true;
+            recordList.disabled = false;
+            hasPlacedCursor = false;
+
+            if (editingIndex >= 0) {
+                if (currentRecording.length > 0) {
+                    savedSequences[editingIndex] = { notes: [...currentRecording], isMerged: false };
+                    if (highlightedNoteIdx >= currentRecording.length) {
+                        highlightedNoteIdx = currentRecording.length - 1;
+                    }
+                    refreshRecordList();
+                    recordList.value = editingIndex;
+                    mergeBtn.textContent = '合併同音';
+                    mergeBtn.classList.remove('merged');
+                    enableEditButtons(true);
+                    renderScreen(getDisplayNotes(editingIndex), false, highlightedNoteIdx);
+                } else {
+                    highlightedNoteIdx = -1;
+                    savedSequences.splice(editingIndex, 1);
+                    refreshRecordList();
+                    if (savedSequences.length > 0) {
+                        recordList.value = savedSequences.length - 1;
+                        renderScreen(getDisplayNotes(recordList.value), false, -1);
+                    } else {
+                        renderScreen([], false, -1);
+                    }
+                }
+            } else {
+                highlightedNoteIdx = -1;
+                if (currentRecording.length > 0) {
+                    savedSequences.push({ notes: [...currentRecording], isMerged: false });
+                    refreshRecordList();
+                    recordList.value = savedSequences.length - 1;
+                    mergeBtn.textContent = '合併同音';
+                    mergeBtn.classList.remove('merged');
+                    enableEditButtons(true);
+                    renderScreen(getDisplayNotes(recordList.value), false, -1);
+                } else {
+                    if (savedSequences.length > 0 && recordList.value !== "") {
+                        enableEditButtons(true);
+                        renderScreen(getDisplayNotes(recordList.value), false, -1);
+                    } else {
+                        renderScreen([], false, -1);
+                    }
+                }
+            }
+            editingIndex = -1;
+        }
+
+        recordBtn.addEventListener('click', () => {
+            if (!isRecording) {
+                const hasExistingNotes = savedSequences.length > 0 && recordList.value !== "" && getDisplayNotes(recordList.value).length > 0;
+                if (hasExistingNotes) {
+                    modeModal.classList.add('show');
+                } else {
+                    beginRecordingSession(false);
+                }
+            } else {
+                finishRecordingSession();
+            }
+        });
+
+        newRecBtn.addEventListener('click', () => {
+            modeModal.classList.remove('show');
+            beginRecordingSession(false);
+        });
+
+        contRecBtn.addEventListener('click', () => {
+            modeModal.classList.remove('show');
+            beginRecordingSession(true);
+        });
+
+        cancelRecBtn.addEventListener('click', () => {
+            modeModal.classList.remove('show');
+        });
+
+        backspaceBtn.addEventListener('click', () => {
+            if (isRecording && cursorPos > 0) {
+                const delIdx = cursorPos - 1;
+                currentRecording.splice(delIdx, 1);
+                cursorPos--;
+
+                if (currentRecording.length === 0) {
+                    highlightedNoteIdx = -1;
+                } else if (highlightedNoteIdx > delIdx) {
+                    highlightedNoteIdx--;
+                } else if (highlightedNoteIdx >= currentRecording.length) {
+                    highlightedNoteIdx = currentRecording.length - 1;
+                }
+
+                updateScreen();
+            }
+        });
+
+        // 選擇另一首歌：清除水藍色高亮
+        recordList.addEventListener('change', () => {
+            stopPlayback(true); 
+            hasPlacedCursor = false;
+            
+            const selectedIdx = recordList.value;
+            if (selectedIdx !== "" && savedSequences[selectedIdx]) {
+                const seqObj = savedSequences[selectedIdx];
+                mergeBtn.textContent = seqObj.isMerged ? '還原同音' : '合併同音';
+                mergeBtn.classList.toggle('merged', seqObj.isMerged);
+                
+                const displayNotes = getDisplayNotes(selectedIdx);
+                renderScreen(displayNotes, false, -1);
+                screenBar.scrollLeft = 0;
+            }
+        });
+
+        mergeBtn.addEventListener('click', () => {
+            const selectedIdx = recordList.value;
+            if (selectedIdx === "" || !savedSequences[selectedIdx]) return;
+            
+            stopPlayback(true);
+            hasPlacedCursor = false;
+
+            const seqObj = savedSequences[selectedIdx];
+            seqObj.isMerged = !seqObj.isMerged; 
+            
+            mergeBtn.textContent = seqObj.isMerged ? '還原同音' : '合併同音';
+            mergeBtn.classList.toggle('merged', seqObj.isMerged);
+            
+            const displayNotes = getDisplayNotes(selectedIdx);
+            
+            recordList.options[recordList.selectedIndex].textContent = `旋律 ${parseInt(selectedIdx) + 1} (${displayNotes.length}音)`;
+            renderScreen(displayNotes, false, -1);
+            screenBar.scrollLeft = 0;
+        });
+
+        function enableEditButtons(enable) {
+            playBtn.disabled = !enable;
+            mergeBtn.disabled = !enable; 
+            pitchDownBtn.disabled = !enable;
+            pitchUpBtn.disabled = !enable;
+        }
+
+        function refreshRecordList() {
+            recordList.innerHTML = '';
+            
+            if (savedSequences.length === 0) {
+                const option = document.createElement('option');
+                option.value = "";
+                option.disabled = true;
+                option.selected = true;
+                option.textContent = "無紀錄";
+                recordList.appendChild(option);
+                
+                enableEditButtons(false);
+                renderScreen([], false, -1);
+                mergeBtn.textContent = '合併同音';
+                mergeBtn.classList.remove('merged');
+                return;
+            }
+
+            savedSequences.forEach((seqObj, index) => {
+                const displayNotes = getDisplayNotes(index); 
+                const option = document.createElement('option');
+                option.value = index;
+                option.textContent = `旋律 ${index + 1} (${displayNotes.length}音)`;
+                recordList.appendChild(option);
+            });
+
+            enableEditButtons(true);
+        }
+
+        function transposeSequence(amount) {
+            const selectedIdx = recordList.value;
+            if (selectedIdx === "" || selectedIdx === null) return;
+
+            savedSequences[selectedIdx].notes = savedSequences[selectedIdx].notes.map(note => note + amount);
+            
+            const displayNotes = getDisplayNotes(selectedIdx);
+
+            if (isGuidedPlay) {
+                activeSequence = displayNotes;
+                updateGuideLights();
+                renderScreen(activeSequence, false, highlightedNoteIdx);
+            } else {
+                renderScreen(displayNotes, hasPlacedCursor, highlightedNoteIdx);
+            }
+        }
+
+        pitchDownBtn.addEventListener('click', () => transposeSequence(-1));
+        pitchUpBtn.addEventListener('click', () => transposeSequence(1));
+
+        function stopPlayback(clearHighlight = false) {
+            isGuidedPlay = false;
+            updateGuideLights();
+            
+            playBtn.textContent = '▶️ 播放指引';
+            playBtn.classList.remove('playing');
+
+            if (clearHighlight) {
+                highlightedNoteIdx = -1;
+            }
+            
+            if (savedSequences.length > 0 && recordList.value !== "" && !isRecording) {
+                playBtn.disabled = false;
+                const displayNotes = getDisplayNotes(recordList.value);
+                renderScreen(displayNotes, hasPlacedCursor, highlightedNoteIdx);
+            }
+        }
+
+        playBtn.addEventListener('click', () => {
+            if (isGuidedPlay) {
+                stopPlayback(false);
+                return;
+            }
+
+            const selectedIdx = recordList.value;
+            if (selectedIdx === "" || !savedSequences[selectedIdx]) return;
+
+            activeSequence = getDisplayNotes(selectedIdx);
+            if (activeSequence.length === 0) return;
+
+            if (hasPlacedCursor && cursorPos < activeSequence.length) {
+                guideIndex = cursorPos;
+            } else {
+                guideIndex = 0;
+            }
+
+            hasPlacedCursor = false;
+            highlightedNoteIdx = guideIndex;
+            isGuidedPlay = true;
+            
+            playBtn.textContent = '⏹️ 停止指引';
+            playBtn.classList.add('playing');
+            
+            renderScreen(activeSequence, false, highlightedNoteIdx);
+            
+            if (guideIndex === 0) {
+                screenBar.scrollLeft = 0;
+            }
+            ensureGuideVisibility(highlightedNoteIdx);
+            updateGuideLights();
+        });
+
+        function updateGuideLights() {
+            document.querySelectorAll('.light').forEach(l => {
+                l.style.backgroundColor = 'transparent';
+            });
+
+            if (!isGuidedPlay) return;
+
+            const opacities = [0.1, 0.4, 0.95];
+            
+            for (let i = 2; i >= 0; i--) {
+                const seqIdx = guideIndex + i;
+                if (seqIdx < activeSequence.length) {
+                    const note = activeSequence[seqIdx];
+                    const lightDiv = document.querySelector(`.key[data-note="${note}"] .light`);
+                    if (lightDiv) {
+                        lightDiv.style.backgroundColor = `rgba(255, 255, 0, ${opacities[2 - i]})`;
+                    }
+                }
+            }
+        }
+    </script>
+</body>
+</html>
